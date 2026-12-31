@@ -20,8 +20,8 @@
       </button>
       <div class="brand-title">
         <span class="seal">史记</span>
-        <h1 id="vol-title">项羽本纪</h1>
-        <span id="vol-meta" class="vol-meta">卷七 · 本纪</span>
+        <h1 id="vol-title">史记</h1>
+        <span id="vol-meta" class="vol-meta"></span>
       </div>
     </div>
 
@@ -51,11 +51,15 @@
 
   <main id="workspace" class="workspace">
     <!-- Left Pane: 5 Switchable Views -->
-    <section id="reader-pane" class="reader-pane" aria-label="史记多维探索与正文">
+    <section class="reader-pane" aria-label="史记多维探索与正文">
+      <div id="loading-state" class="volume-status">
+        <span id="volume-message" role="status">正在展开竹简…</span>
+        <button id="volume-retry" type="button" class="tool-btn accent-outline" hidden>重试加载正文</button>
+      </div>
+      <div id="reader-pane" class="reader-scroll">
       <!-- View 1: Classical Text Reader -->
       <div id="view-read" class="pane-view active">
         <div id="paper" class="paper">
-          <div id="loading-state" class="loading-state">正在展开竹简…</div>
           <div id="sections-root"></div>
           <footer class="chapter-footer">
             <div class="chapter-nav">
@@ -139,6 +143,7 @@
           </div>
           <div id="graph-inspector" class="person-detail"></div>
         </div>
+      </div>
       </div>
     </section>
 

@@ -25,6 +25,8 @@ const els = {
   modeNav: $('#mode-nav'),
   readerPane: $('#reader-pane'),
   loading: $('#loading-state'),
+  volumeMessage: $('#volume-message'),
+  volumeRetry: $('#volume-retry'),
   sectionsRoot: $('#sections-root'),
   prevVol: $('#btn-prev-vol'),
   nextVol: $('#btn-next-vol'),
@@ -506,6 +508,9 @@ async function jumpTo(vol, secIdx = 0) {
   if (state.volume !== vol || !state.volData) {
     await loadVolume(vol, secIdx);
   } else {
+    // Returning to the current volume supersedes any pending switch.
+    volumeRequest++;
+    els.loading.hidden = true;
     selectSection(secIdx, { scroll: true, updateUrl: true });
   }
 }
@@ -934,21 +939,28 @@ function renderCatalog() {
 let volumeRequest = 0;
 async function loadVolume(vol, targetSec = 0) {
   const request = ++volumeRequest;
-  state.volData = null;
-  state.volume = vol;
-  state.sectionIdx = 0;
-  state.selectedPlace = null;
+  els.volumeMessage.textContent = '正在展开竹简…';
+  els.volumeRetry.hidden = true;
+  els.volumeRetry.onclick = null;
   els.loading.hidden = false;
-  els.sectionsRoot.innerHTML = '';
 
-  const res = await fetch(`data/volumes/${vol}.json`);
-  if (request !== volumeRequest) return;
-  if (!res.ok) {
-    els.loading.textContent = `加载第 ${vol} 卷失败`;
+  // Keep the current text and navigation intact until the new volume is ready.
+  let data;
+  try {
+    const res = await fetch(`data/volumes/${vol}.json`);
+    if (request !== volumeRequest) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+    if (!Array.isArray(data?.sections) || !data.sections.length) throw new Error('缺少正文');
+  } catch {
+    if (request !== volumeRequest) return;
+    els.volumeMessage.textContent = `卷${toZhNum(vol)}加载失败`;
+    els.volumeRetry.onclick = () => loadVolume(vol, targetSec);
+    els.volumeRetry.hidden = false;
     return;
   }
-  const data = await res.json();
   if (request !== volumeRequest) return;
+  state.volume = vol;
   state.volData = data;
   els.loading.hidden = true;
 
@@ -1223,12 +1235,15 @@ async function init() {
   if (CLUSTERS.includes(qs.get('cluster'))) state.activeCluster = qs.get('cluster');
   if (qs.has('person')) state.graphSelectedNode = qs.get('person');
   const validVol = state.catalog.some((c) => c.volume === initVol) ? initVol : 7;
+  // Keep the original deep link if the first request needs a retry.
+  state.volume = validVol;
+  state.sectionIdx = initSec;
   await loadVolume(validVol, initSec);
 
   setMode(['timeline', 'people', 'regions', 'graph'].includes(initMode) ? initMode : 'read');
 }
 
 init().catch((err) => {
-  els.loading.textContent = '初始化失败：' + err.message;
+  els.volumeMessage.textContent = '初始化失败：' + err.message;
   console.error(err);
 });

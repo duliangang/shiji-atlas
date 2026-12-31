@@ -2,6 +2,7 @@
 import json
 import re
 import struct
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +19,15 @@ def check(condition, message):
 
 def main():
     catalog = load('catalog.json')
+    expected_volumes = set(range(1, 13)) | set(range(23, 131))
+    volume_counts = Counter(row['volume'] for row in catalog)
+    missing = sorted(expected_volumes - volume_counts.keys())
+    duplicates = sorted(volume for volume, count in volume_counts.items() if count > 1)
+    unexpected = sorted(volume_counts.keys() - expected_volumes)
+    check(
+        not (missing or duplicates or unexpected),
+        f'catalog volumes: missing {missing}, duplicate {duplicates}, unexpected {unexpected}',
+    )
     index = load('indexes.json')
     sections = {}
     for row in catalog:

@@ -650,7 +650,8 @@ function selectPersonDetail(name) {
         .join('')}
     </div>
   `;
-  els.pplDetail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  els.pplDetail.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'nearest' });
 }
 
 /* ---------- View 4: Historical Region Explorer ---------- */

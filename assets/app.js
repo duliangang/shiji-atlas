@@ -1082,6 +1082,7 @@ els.btnFollow.onclick = () => {
 els.btnOverview.onclick = () => {
   state.overview = !state.overview;
   els.btnOverview.classList.toggle('active', state.overview);
+  els.btnOverview.setAttribute('aria-pressed', String(state.overview));
   els.btnOverview.textContent = state.overview ? '返回原位' : '全局视野';
   syncMap();
 };

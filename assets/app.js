@@ -454,6 +454,8 @@ els.overlay.addEventListener('click', (e) => {
 /* ---------- Mode Switcher ---------- */
 
 const scrollPositions = new Map();
+let pendingSectionScroll = false;
+
 function updateLink() {
   const url = new URL(location.href);
   const params = { v: state.volume, s: state.sectionIdx + 1,
@@ -489,7 +491,11 @@ function setMode(mode) {
     paintOverlay();
   } else if (mode === 'graph') renderGraph();
 
-  els.readerPane.scrollTo({ top: scrollPositions.get(mode) || 0, behavior: 'instant' });
+  if (mode === 'read' && pendingSectionScroll) {
+    scrollToActiveSection();
+  } else {
+    els.readerPane.scrollTo({ top: scrollPositions.get(mode) || 0, behavior: 'instant' });
+  }
   updateLink();
   if (mode !== 'regions' && mode !== 'graph') {
     paintOverlay();
@@ -1007,6 +1013,17 @@ async function loadVolume(vol, targetSec = 0) {
   selectSection(safeSec, { scroll: true, updateUrl: true });
 }
 
+function scrollToActiveSection() {
+  // A volume can finish loading while the reader is hidden. Its old offset is then stale.
+  pendingSectionScroll = state.mode !== 'read';
+  if (pendingSectionScroll) return;
+
+  const target = els.sectionsRoot.querySelector('.sec-article.active');
+  if (!target) return;
+  state.scrollLockUntil = Date.now() + 65;
+  target.scrollIntoView({ behavior: 'instant', block: 'start' });
+}
+
 function selectSection(idx, { scroll = false, updateUrl = true, place = null } = {}) {
   if (!state.volData?.sections?.[idx]) return;
   state.sectionIdx = idx;
@@ -1016,14 +1033,7 @@ function selectSection(idx, { scroll = false, updateUrl = true, place = null } =
     node.classList.toggle('active', i === idx);
   });
 
-  if (scroll) {
-    const target = els.sectionsRoot.querySelector(`.sec-article[data-sec="${idx}"]`);
-    if (target) {
-      state.scrollLockUntil = Date.now() + 65;
-      target.scrollIntoView({ behavior: 'instant', block: 'start' });
-    }
-  }
-
+  if (scroll) scrollToActiveSection();
   if (updateUrl) updateLink();
 
   updateGuideCard();
@@ -1106,7 +1116,7 @@ els.readerPane.addEventListener('scroll', () => {
   if (scrollTick) return;
   scrollTick = requestAnimationFrame(() => {
     scrollTick = null;
-    if (state.mode !== 'read' || !state.following) return;
+    if (state.mode !== 'read' || !state.following || Date.now() < state.scrollLockUntil) return;
     const paneTop = els.readerPane.getBoundingClientRect().top + 90;
     const nodes = els.sectionsRoot.querySelectorAll('.sec-article');
     let best = state.sectionIdx;

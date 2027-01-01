@@ -25,6 +25,8 @@ const els = {
   modeNav: $('#mode-nav'),
   readerPane: $('#reader-pane'),
   loading: $('#loading-state'),
+  volumeMessage: $('#volume-message'),
+  volumeRetry: $('#volume-retry'),
   sectionsRoot: $('#sections-root'),
   prevVol: $('#btn-prev-vol'),
   nextVol: $('#btn-next-vol'),
@@ -452,6 +454,8 @@ els.overlay.addEventListener('click', (e) => {
 /* ---------- Mode Switcher ---------- */
 
 const scrollPositions = new Map();
+let pendingSectionScroll = false;
+
 function updateLink() {
   const url = new URL(location.href);
   const params = { v: state.volume, s: state.sectionIdx + 1,
@@ -487,7 +491,11 @@ function setMode(mode) {
     paintOverlay();
   } else if (mode === 'graph') renderGraph();
 
-  els.readerPane.scrollTo({ top: scrollPositions.get(mode) || 0, behavior: 'instant' });
+  if (mode === 'read' && pendingSectionScroll) {
+    scrollToActiveSection();
+  } else {
+    els.readerPane.scrollTo({ top: scrollPositions.get(mode) || 0, behavior: 'instant' });
+  }
   updateLink();
   if (mode !== 'regions' && mode !== 'graph') {
     paintOverlay();
@@ -506,6 +514,9 @@ async function jumpTo(vol, secIdx = 0) {
   if (state.volume !== vol || !state.volData) {
     await loadVolume(vol, secIdx);
   } else {
+    // Returning to the current volume supersedes any pending switch.
+    volumeRequest++;
+    els.loading.hidden = true;
     selectSection(secIdx, { scroll: true, updateUrl: true });
   }
 }
@@ -934,21 +945,28 @@ function renderCatalog() {
 let volumeRequest = 0;
 async function loadVolume(vol, targetSec = 0) {
   const request = ++volumeRequest;
-  state.volData = null;
-  state.volume = vol;
-  state.sectionIdx = 0;
-  state.selectedPlace = null;
+  els.volumeMessage.textContent = '正在展开竹简…';
+  els.volumeRetry.hidden = true;
+  els.volumeRetry.onclick = null;
   els.loading.hidden = false;
-  els.sectionsRoot.innerHTML = '';
 
-  const res = await fetch(`data/volumes/${vol}.json`);
-  if (request !== volumeRequest) return;
-  if (!res.ok) {
-    els.loading.textContent = `加载第 ${vol} 卷失败`;
+  // Keep the current text and navigation intact until the new volume is ready.
+  let data;
+  try {
+    const res = await fetch(`data/volumes/${vol}.json`);
+    if (request !== volumeRequest) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+    if (!Array.isArray(data?.sections) || !data.sections.length) throw new Error('缺少正文');
+  } catch {
+    if (request !== volumeRequest) return;
+    els.volumeMessage.textContent = `卷${toZhNum(vol)}加载失败`;
+    els.volumeRetry.onclick = () => loadVolume(vol, targetSec);
+    els.volumeRetry.hidden = false;
     return;
   }
-  const data = await res.json();
   if (request !== volumeRequest) return;
+  state.volume = vol;
   state.volData = data;
   els.loading.hidden = true;
 
@@ -995,6 +1013,17 @@ async function loadVolume(vol, targetSec = 0) {
   selectSection(safeSec, { scroll: true, updateUrl: true });
 }
 
+function scrollToActiveSection() {
+  // A volume can finish loading while the reader is hidden. Its old offset is then stale.
+  pendingSectionScroll = state.mode !== 'read';
+  if (pendingSectionScroll) return;
+
+  const target = els.sectionsRoot.querySelector('.sec-article.active');
+  if (!target) return;
+  state.scrollLockUntil = Date.now() + 65;
+  target.scrollIntoView({ behavior: 'instant', block: 'start' });
+}
+
 function selectSection(idx, { scroll = false, updateUrl = true, place = null } = {}) {
   if (!state.volData?.sections?.[idx]) return;
   state.sectionIdx = idx;
@@ -1004,14 +1033,7 @@ function selectSection(idx, { scroll = false, updateUrl = true, place = null } =
     node.classList.toggle('active', i === idx);
   });
 
-  if (scroll) {
-    const target = els.sectionsRoot.querySelector(`.sec-article[data-sec="${idx}"]`);
-    if (target) {
-      state.scrollLockUntil = Date.now() + 65;
-      target.scrollIntoView({ behavior: 'instant', block: 'start' });
-    }
-  }
-
+  if (scroll) scrollToActiveSection();
   if (updateUrl) updateLink();
 
   updateGuideCard();
@@ -1094,7 +1116,7 @@ els.readerPane.addEventListener('scroll', () => {
   if (scrollTick) return;
   scrollTick = requestAnimationFrame(() => {
     scrollTick = null;
-    if (state.mode !== 'read' || !state.following) return;
+    if (state.mode !== 'read' || !state.following || Date.now() < state.scrollLockUntil) return;
     const paneTop = els.readerPane.getBoundingClientRect().top + 90;
     const nodes = els.sectionsRoot.querySelectorAll('.sec-article');
     let best = state.sectionIdx;
@@ -1223,12 +1245,15 @@ async function init() {
   if (CLUSTERS.includes(qs.get('cluster'))) state.activeCluster = qs.get('cluster');
   if (qs.has('person')) state.graphSelectedNode = qs.get('person');
   const validVol = state.catalog.some((c) => c.volume === initVol) ? initVol : 7;
+  // Keep the original deep link if the first request needs a retry.
+  state.volume = validVol;
+  state.sectionIdx = initSec;
   await loadVolume(validVol, initSec);
 
   setMode(['timeline', 'people', 'regions', 'graph'].includes(initMode) ? initMode : 'read');
 }
 
 init().catch((err) => {
-  els.loading.textContent = '初始化失败：' + err.message;
+  els.volumeMessage.textContent = '初始化失败：' + err.message;
   console.error(err);
 });

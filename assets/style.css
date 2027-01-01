@@ -173,9 +173,14 @@ body {
   min-width: 320px;
   max-width: 72%;
   height: 100%;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   background: var(--paper);
-  scroll-behavior: smooth;
+}
+
+.reader-scroll {
+  flex: 1;
+  overflow-y: auto;
 }
 
 .paper {
@@ -190,6 +195,23 @@ body {
   color: var(--ink-muted);
   font-family: var(--font-serif);
   font-size: 16px;
+}
+
+body:not([data-mode="read"]) .volume-status,
+#sections-root:empty + .chapter-footer {
+  display: none;
+}
+
+.volume-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 14px;
 }
 
 /* Section cards */
@@ -1333,7 +1355,7 @@ dialog::backdrop {
 body{height:100dvh}
 button,a,select{touch-action:manipulation}
 :focus-visible{outline:3px solid #267a76;outline-offset:2px}
-.reader-pane{scroll-behavior:auto;overscroll-behavior:contain;scrollbar-color:#cbbaa3 transparent;scrollbar-width:thin}
+.reader-scroll{scroll-behavior:auto;overscroll-behavior:contain;scrollbar-color:#cbbaa3 transparent;scrollbar-width:thin}
 .splitter{touch-action:none;cursor:col-resize}
 .sec-article{scroll-margin-top:22px}
 .sec-body{font-family:var(--font-serif);line-height:2}
